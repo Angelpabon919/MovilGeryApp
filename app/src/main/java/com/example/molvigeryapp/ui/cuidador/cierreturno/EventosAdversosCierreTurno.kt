@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -19,8 +20,10 @@ import com.example.molvigeryapp.data.model.EventoAdverso
 import com.example.molvigeryapp.data.model.ImagenEventoAdverso
 import com.example.molvigeryapp.data.model.TipoEmergencia
 import com.example.molvigeryapp.data.model.Paciente
+import com.example.molvigeryapp.data.repository.TurnoRepository
 import com.example.molvigeryapp.databinding.FragmentEventosAdversosCierreTurnoBinding
 import com.example.molvigeryapp.databinding.ItemEventoAdversoCierreBinding
+import com.example.molvigeryapp.utils.AsignacionVigenciaHelper
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
@@ -113,32 +116,172 @@ class EventosAdversosCierreTurnoFragment : Fragment(
                     return@launch
                 }
 
-                // 3. Obtener la fecha del turno.
-                val fechaTurno = asignacion.fecha?.take(10)
+                // 3. Obtener el turno y calcular su horario real.
+                val turnos = TurnoRepository().obtenerTurnos(forceRefresh = true)
 
-                // 4. Consultar las bitácoras del cuidador.
-                val bitacoras = api.getBitacoras().filter { bitacora ->
-                    bitacora.idUsuario == idCuidador &&
-                            fechaDe(bitacora.fechaHora) == fechaTurno
+                val turno = turnos.firstOrNull {
+                    it.id_turno == asignacion.id_turno
                 }
 
-                if (bitacoras.isEmpty()) {
+                if (turno == null) {
+                    mostrarEstado("No se encontró la información del horario del turno.")
+                    return@launch
+                }
+
+                val rangoTurno = AsignacionVigenciaHelper.calcularRangoTurnoDia(
+                    asignacionTurno = asignacion,
+                    turno = turno
+                )
+
+                if (rangoTurno == null) {
+                    mostrarEstado("No fue posible determinar el horario del turno.")
+                    return@launch
+                }
+
+                val (inicioTurno, finTurno) = rangoTurno
+
+                Log.d("EVENTOS_CIERRE", "Cuidador: $idCuidador")
+                Log.d("EVENTOS_CIERRE", "Inicio turno: $inicioTurno")
+                Log.d("EVENTOS_CIERRE", "Fin turno: $finTurno")
+
+                // 4. Consultar las asignaciones de pacientes del cuidador.
+                val respuestaAsignaciones =
+                    api.getAsignacionesPacienteCuidador()
+
+                if (!respuestaAsignaciones.isSuccessful) {
+                    Log.e(
+                        "EVENTOS_CIERRE",
+                        "Error al consultar asignaciones: ${respuestaAsignaciones.code()}"
+                    )
+                    mostrarEstado("No fue posible consultar los pacientes asignados.")
+                    return@launch
+                }
+
+                val asignacionesPacientes =
+                    respuestaAsignaciones.body().orEmpty()
+
+                Log.d(
+                    "EVENTOS_CIERRE",
+                    "Asignaciones paciente-cuidador recibidas: ${asignacionesPacientes.size}"
+                )
+
+                // 5. Obtener únicamente pacientes activos cuya asignación
+                // corresponda al horario real de este turno.
+                val idsPacientesActivos = asignacionesPacientes
+                    .filter { asignacionPaciente ->
+                        asignacionPaciente.idUsuario == idCuidador &&
+                                AsignacionVigenciaHelper.esEstadoAsignacionPacienteActivo(
+                                    asignacionPaciente.estado
+                                ) &&
+                                AsignacionVigenciaHelper.perteneceATurno(
+                                    asignacion = asignacionPaciente,
+                                    inicio = inicioTurno,
+                                    fin = finTurno
+                                )
+                    }
+                    .map { it.idPaciente }
+                    .toSet()
+
+                // LOG 1: pacientes que pasaron los filtros.
+                Log.d(
+                    "EVENTOS_CIERRE",
+                    "IDs pacientes activos: $idsPacientesActivos"
+                )
+
+                if (idsPacientesActivos.isEmpty()) {
                     mostrarEstado(
-                        "No hay bitácoras registradas para este cuidador en la fecha del turno."
+                        "No hay pacientes activos asignados a este turno."
                     )
                     return@launch
                 }
 
-                // 5. Obtener los identificadores de las bitácoras.
+                // 6. Consultar todas las bitácoras para diagnosticar el filtro.
+                val todasBitacoras = api.getBitacoras()
+
+                Log.d(
+                    "EVENTOS_CIERRE",
+                    "Total de bitácoras recibidas del servidor: ${todasBitacoras.size}"
+                )
+
+                // Revisar las bitácoras relacionadas con el cuidador o sus pacientes.
+                todasBitacoras
+                    .filter { bitacora ->
+                        bitacora.idUsuario == idCuidador ||
+                                bitacora.idPaciente in idsPacientesActivos
+                    }
+                    .forEach { bitacora ->
+
+                        val fechaBitacora =
+                            AsignacionVigenciaHelper.parsearFechaIso(bitacora.fechaHora)
+
+                        val esCuidador = bitacora.idUsuario == idCuidador
+                        val esPaciente = bitacora.idPaciente in idsPacientesActivos
+
+                        val estaEnHorario = fechaBitacora?.let {
+                            it.time >= inicioTurno.time &&
+                                    it.time <= finTurno.time
+                        } ?: false
+
+                        Log.d(
+                            "EVENTOS_CIERRE",
+                            """
+                        BITACORA:
+                        ID: ${bitacora.idBitacora}
+                        Cuidador: ${bitacora.idUsuario}
+                        Paciente: ${bitacora.idPaciente}
+                        Fecha original: ${bitacora.fechaHora}
+                        Fecha interpretada: $fechaBitacora
+                        Coincide cuidador: $esCuidador
+                        Coincide paciente: $esPaciente
+                        Dentro del turno: $estaEnHorario
+                        """.trimIndent()
+                                    )
+                                }
+
+                // Mantener el filtro original.
+                val bitacoras = todasBitacoras.filter { bitacora ->
+
+                    if (
+                        bitacora.idUsuario != idCuidador ||
+                        bitacora.idPaciente !in idsPacientesActivos
+                    ) {
+                        return@filter false
+                    }
+
+                    val fechaBitacora =
+                        AsignacionVigenciaHelper.parsearFechaIso(bitacora.fechaHora)
+                            ?: return@filter false
+
+                    fechaBitacora.time >= inicioTurno.time &&
+                            fechaBitacora.time <= finTurno.time
+                }
+
+                Log.d(
+                    "EVENTOS_CIERRE",
+                    "Bitácoras encontradas: ${bitacoras.size}"
+                )
+
+                // 7. Obtener los identificadores de las bitácoras.
                 val idsBitacoras = bitacoras
                     .mapNotNull { it.idBitacora }
                     .toSet()
 
-                // 6. Consultar los eventos asociados a esas bitácoras.
+                Log.d(
+                    "EVENTOS_CIERRE",
+                    "IDs de bitácoras: $idsBitacoras"
+                )
+
+                // 8. Consultar únicamente eventos asociados a esas bitácoras.
                 val eventos = api.getEventosAdversos().filter { evento ->
                     evento.idBitacora != null &&
                             evento.idBitacora in idsBitacoras
                 }
+
+                // LOG 3: eventos que pasaron los filtros.
+                Log.d(
+                    "EVENTOS_CIERRE",
+                    "Eventos adversos encontrados: ${eventos.size}"
+                )
 
                 if (eventos.isEmpty()) {
                     mostrarEstado(
@@ -147,12 +290,12 @@ class EventosAdversosCierreTurnoFragment : Fragment(
                     return@launch
                 }
 
-                // 7. Consultar información complementaria.
+                // 9. Consultar información complementaria.
                 val tiposEmergencia = api.getTiposEmergencia()
                 val imagenes = api.getImagenesEventoAdverso()
                 val pacientes = api.getPacientes()
 
-                // 8. Mostrar los eventos en las tarjetas XML.
+                // 10. Mostrar los eventos en las tarjetas XML.
                 mostrarEventos(
                     eventos = eventos,
                     bitacoras = bitacoras,
@@ -162,6 +305,12 @@ class EventosAdversosCierreTurnoFragment : Fragment(
                 )
 
             } catch (e: Exception) {
+
+                Log.e(
+                    "EVENTOS_CIERRE",
+                    "Error al cargar eventos adversos",
+                    e
+                )
 
                 mostrarEstado(
                     "No fue posible cargar los eventos. Verifica tu conexión e inténtalo nuevamente."
@@ -382,11 +531,6 @@ class EventosAdversosCierreTurnoFragment : Fragment(
         binding.progresoEventosCierre.visibility = View.GONE
         binding.tvEstadoEventosCierre.text = mensaje
         binding.tvEstadoEventosCierre.visibility = View.VISIBLE
-    }
-
-    // Obtener la fecha de la bitácora para compararla con la fecha del turno.
-    private fun fechaDe(fechaHora: String): String {
-        return fechaHora.take(10)
     }
 
     // Convertir la fecha UTC a la zona horaria de Colombia.
