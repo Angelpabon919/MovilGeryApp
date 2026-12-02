@@ -281,7 +281,7 @@
                 android:id="@+id/rbUnasQuincenal"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:buttonTint="@color/selector_checkbox_cuidador"
+                app:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="Quincenal" />
@@ -291,7 +291,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:buttonTint="@color/selector_checkbox_cuidador"
+                app:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="Semanal" />
@@ -316,7 +316,7 @@
                 android:id="@+id/rbCabelloQuincenal"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:buttonTint="@color/selector_checkbox_cuidador"
+                app:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="Quincenal" />
@@ -326,7 +326,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:buttonTint="@color/selector_checkbox_cuidador"
+                app:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="Mensual" />
@@ -350,6 +350,7 @@
                 android:id="@+id/cbOralM"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="M" />
@@ -359,6 +360,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
+                android:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="T" />
@@ -368,6 +370,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
+                android:buttonTint="@color/selector_checkbox_cuidador"
                 android:clickable="false"
                 android:focusable="false"
                 android:text="N" />

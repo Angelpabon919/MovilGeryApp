@@ -90,6 +90,25 @@
             android:text="Mantente al tanto de los medicamentos y avisos recientes."
             android:textColor="#98A2B3"
             android:textSize="14sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnMarcarTodasLeidas"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_gravity="end"
+            android:layout_marginTop="10dp"
+            android:text="Marcar todo como leído"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/color_primary"
+            app:cornerRadius="12dp"
+            app:elevation="2dp"
+            app:icon="@drawable/ic_check"
+            app:iconTint="@android:color/white"
+            app:iconGravity="textStart"
+            app:iconSize="16dp" />
     </LinearLayout>
 
     <!-- ================================================= -->

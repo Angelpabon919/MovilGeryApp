@@ -205,6 +205,11 @@ class AgendaViewModel(
                 )
             }
 
+            Log.d(
+                "AGENDA_DEBUG",
+                "HORA ACTUAL DEL DISPOSITIVO: ${Date()}"
+            )
+
 
             // --------------------------------------------------
             // 4. FILTRAR ASIGNACIONES DEL CUIDADOR ACTUAL
@@ -213,15 +218,44 @@ class AgendaViewModel(
 
             val ahora = Date()
 
-            val asignacionesDelCuidador =
-                asignaciones.filter { asignacion ->
+            Log.d("AGENDA_DEBUG", "========== DIAGNÓSTICO DE ASIGNACIONES ==========")
+            Log.d("AGENDA_DEBUG", "ID DEL CUIDADOR ACTUAL: $idUsuario")
+            Log.d("AGENDA_DEBUG", "FECHA ACTUAL: ${AsignacionVigenciaHelper.formatearIsoColombia(ahora)}")
+            Log.d("AGENDA_DEBUG", "TOTAL ASIGNACIONES RECIBIDAS: ${asignaciones.size}")
 
-                    asignacion.idUsuario == idUsuario &&
-                            AsignacionVigenciaHelper.estaVigente(
-                                asignacion,
-                                ahora
-                            )
-                }
+            asignaciones.forEach { asignacion ->
+                val coincideCuidador = asignacion.idUsuario == idUsuario
+                val estadoActivo =
+                    AsignacionVigenciaHelper.esEstadoAsignacionPacienteActivo(asignacion.estado)
+                val vigente =
+                    AsignacionVigenciaHelper.estaVigente(asignacion, ahora)
+
+                Log.d(
+                    "AGENDA_DEBUG",
+                    """
+        ASIGNACION ->
+        idAsignacion=${asignacion.idAsignacion}
+        idUsuario=${asignacion.idUsuario}
+        idPaciente=${asignacion.idPaciente}
+        estado=${asignacion.estado}
+        fechaInicio=${asignacion.fechaInicio}
+        fechaFin=${asignacion.fechaFin}
+        coincideCuidador=$coincideCuidador
+        estadoActivo=$estadoActivo
+        vigente=$vigente
+        """.trimIndent()
+                )
+            }
+
+            val asignacionesDelCuidador = asignaciones.filter { asignacion ->
+                asignacion.idUsuario == idUsuario &&
+                        AsignacionVigenciaHelper.estaVigente(asignacion, ahora)
+            }
+
+            Log.d(
+                "AGENDA_DEBUG",
+                "ASIGNACIONES ACTIVAS DEL CUIDADOR: ${asignacionesDelCuidador.size}"
+            )
 
 
             Log.d(

@@ -69,7 +69,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Citas médicas"
+                    android:text="Recordatorio Citas"
                     android:textColor="#DDE5FF"
                     android:textSize="16sp" />
 
@@ -250,7 +250,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="7dp"
-                        android:text="Citas"
+                        android:text="Recordatorios"
                         android:textColor="#98A2B3"
                         android:textSize="13sp" />
 
@@ -314,7 +314,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
                     android:letterSpacing="0.08"
-                    android:text="CITAS PROGRAMADAS"
+                    android:text="RECORDATORIOS PROGRAMADOS"
                     android:textColor="#687078"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -340,7 +340,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="30dp"
                     android:gravity="center"
-                    android:text="No hay citas programadas"
+                    android:text="No hay recordatorios programados"
                     android:textColor="#98A2B3"
                     android:textSize="14sp"
                     android:visibility="gone" />
@@ -485,7 +485,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Citas"
+                    android:text="Recordatorios"
                     android:textColor="#3B5BDB"
                     android:textSize="10sp"
                     android:textStyle="bold" />
