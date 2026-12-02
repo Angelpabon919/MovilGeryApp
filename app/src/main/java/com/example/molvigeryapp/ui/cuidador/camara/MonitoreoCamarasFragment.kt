@@ -1,48 +1,32 @@
-
 package com.example.molvigeryapp.ui.cuidador.camara
 
-import android.content.Context
-import android.util.Log
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import androidx.lifecycle.lifecycleScope
-import io.livekit.android.LiveKit
-import io.livekit.android.events.RoomEvent
-import io.livekit.android.events.collect
-import io.livekit.android.renderer.SurfaceViewRenderer
-import io.livekit.android.room.Room
-import io.livekit.android.room.track.VideoTrack
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaType
-import org.json.JSONObject
-
-
-import android.os.Bundle
 import android.graphics.BitmapFactory
-import android.widget.ImageView
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import com.example.molvigeryapp.R
 import com.example.molvigeryapp.data.model.Camara
 import com.example.molvigeryapp.data.model.Habitacion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
 
 class MonitoreoCamarasFragment : Fragment() {
 
@@ -64,10 +48,13 @@ class MonitoreoCamarasFragment : Fragment() {
     @Volatile
     private var generacionVideo = 0
 
-    private var salaLiveKit: Room? = null
-    private var tareaLiveKit: Job? = null
-    private var renderizadorLiveKit: SurfaceViewRenderer? = null
-    private var pistaLiveKit: VideoTrack? = null
+    private var tareaVideo: Job? = null
+    @Volatile
+    private var conexionVideo: HttpURLConnection? = null
+
+    // Stream MJPEG publicado por el contenedor de IA en RunPod.
+    private val servidorVideoBase =
+        "https://fpu49ktamf585d-8081.proxy.runpod.net"
 
     private var camaraActual: Camara? = null
     private lateinit var tvEstadoGeneral: TextView
@@ -356,199 +343,158 @@ class MonitoreoCamarasFragment : Fragment() {
 
     private fun detenerVideo() {
         generacionVideo++
+        tareaVideo?.cancel()
+        tareaVideo = null
 
-        tareaLiveKit?.cancel()
-        tareaLiveKit = null
-
-        val pistaAnterior = pistaLiveKit
-        val renderizadorAnterior = renderizadorLiveKit
-        val salaAnterior = salaLiveKit
-
-        pistaLiveKit = null
-        renderizadorLiveKit = null
-        salaLiveKit = null
-
-        if (pistaAnterior != null && renderizadorAnterior != null) {
-            try {
-                pistaAnterior.removeRenderer(renderizadorAnterior)
-            } catch (_: Exception) {
-            }
+        try {
+            conexionVideo?.disconnect()
+        } catch (_: Exception) {
         }
+        conexionVideo = null
 
-        if (renderizadorAnterior != null) {
-            try {
-                (renderizadorAnterior.parent as? ViewGroup)
-                    ?.removeView(renderizadorAnterior)
-                renderizadorAnterior.release()
-            } catch (_: Exception) {
-            }
+        if (::imagenVideoCamara.isInitialized) {
+            imagenVideoCamara.setImageDrawable(null)
+            imagenVideoCamara.visibility = View.GONE
         }
-
-        if (salaAnterior != null && isAdded) {
-            viewLifecycleOwner.lifecycleScope.launch {
-                try {
-                    salaAnterior.disconnect()
-                } catch (_: Exception) {
-                }
-            }
+        if (::contenedorSinVideo.isInitialized) {
+            contenedorSinVideo.visibility = View.VISIBLE
         }
     }
 
     private fun iniciarVideo(camara: Camara) {
-        Log.d("GerIAppLiveKit", "iniciarVideo: camara=${camara.idCamara}, habitacion=${camara.idHabitacion}, activa=${camara.estado}")
+        Log.d(
+            "GerIAppMJPEG",
+            "iniciarVideo: id=${camara.idCamara}, nombre=${camara.nombre}, activa=${camara.estado}"
+        )
+
         detenerVideo()
 
-        val idHabitacion = camara.idHabitacion
-        if (!camara.estado || idHabitacion == null || !isAdded || view == null) {
-            mostrarMensajeVideo("La cámara no tiene una habitación válida")
+        if (!camara.estado || !isAdded || view == null) {
+            mostrarMensajeVideo("La cámara está registrada como inactiva")
             return
         }
 
         val generacion = generacionVideo
         val contexto = context ?: return
 
-        val contenedor = imagenVideoCamara.parent as? FrameLayout
-        if (contenedor == null) {
-            mostrarMensajeVideo("No se encontró el contenedor del video")
-            return
-        }
-
         imagenVideoCamara.setImageDrawable(null)
-        imagenVideoCamara.visibility = View.GONE
-        contenedorSinVideo.visibility = View.VISIBLE
-        tvEstadoConexion.text = "Conectando con LiveKit..."
-        tvEstadoVideo.text = "Esperando transmisión en vivo"
+        imagenVideoCamara.visibility = View.VISIBLE
+        contenedorSinVideo.visibility = View.GONE
+        tvEstadoConexion.text = "Conectando con servidor de IA..."
+        tvEstadoVideo.text = "Esperando fotogramas..."
 
-        val renderizador = SurfaceViewRenderer(contexto)
-        renderizador.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        renderizador.visibility = View.VISIBLE
-        contenedor.addView(renderizador)
-        renderizadorLiveKit = renderizador
-
-        tareaLiveKit = viewLifecycleOwner.lifecycleScope.launch {
-            var sala: Room? = null
-
+        tareaVideo = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val preferencias = contexto.getSharedPreferences(
-                    "SESION",
-                    Context.MODE_PRIVATE
-                )
-                val tokenSesion = preferencias.getString("TOKEN", null)
-                    ?: throw IllegalStateException(
-                        "No se encontró el token de sesión de GerIApp"
-                    )
+                withContext(Dispatchers.IO) {
+                    // El backend identifica la cámara por su nombre exacto.
+                    val nombreCodificado = URLEncoder.encode(camara.nombre, "UTF-8")
+                        .replace("+", "%20")
+                    val urlStream = "$servidorVideoBase/video?camara=$nombreCodificado"
 
-                Log.d("GerIAppLiveKit", "Solicitando token para habitacion=$idHabitacion")
-                // Solicitar al backend el token temporal de esta habitación.
-                val respuesta = withContext(Dispatchers.IO) {
-                    val cuerpo = JSONObject()
-                        .put("id_habitacion", idHabitacion)
-                        .toString()
-                        .toRequestBody(
-                            "application/json; charset=utf-8".toMediaType()
-                        )
+                    Log.d("GerIAppMJPEG", "URL stream: $urlStream")
 
-                    val peticion = Request.Builder()
-                        .url(
-                            "https://geriapp-backend.onrender.com/api/livekit/token/"
-                        )
-                        .header("Authorization", "Bearer $tokenSesion")
-                        .post(cuerpo)
-                        .build()
+                    val conexion = (URL(urlStream).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        requestMethod = "GET"
+                        setRequestProperty("Accept", "multipart/x-mixed-replace")
+                        setRequestProperty("Cache-Control", "no-cache")
+                    }
 
-                    OkHttpClient().newCall(peticion).execute().use { resultado ->
-                        val contenido = resultado.body?.string().orEmpty()
-                        Log.d("GerIAppLiveKit", "Respuesta token HTTP ${resultado.code}")
+                    conexionVideo = conexion
+                    conexion.connect()
 
-                        if (!resultado.isSuccessful) {
-                            val detalle = try {
-                                JSONObject(contenido).optString(
-                                    "error",
-                                    "HTTP ${resultado.code}"
-                                )
-                            } catch (_: Exception) {
-                                "HTTP ${resultado.code}"
-                            }
-                            throw IllegalStateException(detalle)
+                    val codigo = conexion.responseCode
+                    if (codigo != HttpURLConnection.HTTP_OK) {
+                        throw IllegalStateException("El servidor respondió HTTP $codigo")
+                    }
+
+                    val tipoContenido = conexion.contentType.orEmpty()
+                    Log.d("GerIAppMJPEG", "HTTP $codigo; Content-Type=$tipoContenido")
+
+                    val entrada = conexion.inputStream
+                    var dentroImagen = false
+                    val bytesImagen = ByteArrayOutputStream()
+                    var byteAnterior = -1
+
+                    while (generacion == generacionVideo && isActiveForVideo()) {
+                        val byteActual = entrada.read()
+                        if (byteActual == -1) {
+                            throw IllegalStateException("El stream se cerró")
                         }
 
-                        JSONObject(contenido)
-                    }
-                }
+                        // JPEG inicia con FF D8 y termina con FF D9.
+                        if (!dentroImagen) {
+                            if (byteAnterior == 0xFF && byteActual == 0xD8) {
+                                dentroImagen = true
+                                bytesImagen.reset()
+                                bytesImagen.write(0xFF)
+                                bytesImagen.write(0xD8)
+                            }
+                        } else {
+                            bytesImagen.write(byteActual)
 
-                if (generacion != generacionVideo) return@launch
+                            if (byteAnterior == 0xFF && byteActual == 0xD9) {
+                                val jpeg = bytesImagen.toByteArray()
+                                dentroImagen = false
+                                bytesImagen.reset()
 
-                val tokenLiveKit = respuesta.getString("token")
-                val urlLiveKit = respuesta.getString("url")
-                Log.d("GerIAppLiveKit", "Token recibido; URL presente=${urlLiveKit.isNotBlank()}")
-                val identidadPublicador =
-                    "geriapp-publicador-camara-${camara.idCamara}"
+                                val bitmap = BitmapFactory.decodeByteArray(
+                                    jpeg,
+                                    0,
+                                    jpeg.size
+                                )
 
-                sala = LiveKit.create(contexto.applicationContext)
-                salaLiveKit = sala
-
-                sala.initVideoRenderer(renderizador)
-
-                // Escuchar las pistas antes de conectar a la sala.
-                val salaActiva = sala
-                launch {
-                    salaActiva.events.collect { evento ->
-                        if (generacion != generacionVideo) return@collect
-
-                        when (evento) {
-                            is RoomEvent.TrackSubscribed -> {
-                                Log.d("GerIAppLiveKit", "TrackSubscribed: participante=${evento.participant.identity}, tipo=${evento.track.kind}")
-                                val pista = evento.track
-                                val esCamaraCorrecta =
-                                    evento.participant.identity?.value == identidadPublicador
-
-                                if (pista is VideoTrack && esCamaraCorrecta) {
-                                    pistaLiveKit?.let { anterior ->
-                                        renderizadorLiveKit?.let {
-                                            anterior.removeRenderer(it)
+                                if (bitmap != null && generacion == generacionVideo) {
+                                    withContext(Dispatchers.Main) {
+                                        if (generacion == generacionVideo && isAdded) {
+                                            imagenVideoCamara.setImageBitmap(bitmap)
+                                            imagenVideoCamara.visibility = View.VISIBLE
+                                            contenedorSinVideo.visibility = View.GONE
+                                            tvEstadoConexion.text = "Transmisión conectada"
+                                            tvEstadoVideo.text = "Video en vivo"
+                                        } else {
+                                            bitmap.recycle()
                                         }
                                     }
-
-                                    pistaLiveKit = pista
-                                    pista.addRenderer(renderizador)
-
-                                    imagenVideoCamara.visibility = View.GONE
-                                    contenedorSinVideo.visibility = View.GONE
-                                    renderizador.visibility = View.VISIBLE
-                                    tvEstadoConexion.text = "Transmisión conectada"
-                                    tvEstadoVideo.text = "Transmisión en vivo"
                                 }
                             }
-
-                            else -> Unit
                         }
+
+                        byteAnterior = byteActual
                     }
-                }
 
-                Log.d("GerIAppLiveKit", "Conectando a la sala LiveKit")
-                sala.connect(urlLiveKit, tokenLiveKit)
-                Log.d("GerIAppLiveKit", "Conexión a sala completada")
-
-                if (generacion == generacionVideo) {
-                    tvEstadoConexion.text = "Conectado a LiveKit"
-                    tvEstadoVideo.text = "Esperando video de la cámara..."
+                    entrada.close()
+                    conexion.disconnect()
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.e("GerIAppLiveKit", "Error en el proceso de video", error)
+                Log.e("GerIAppMJPEG", "Error al recibir stream", error)
+
                 if (generacion == generacionVideo && isAdded) {
-                    tvEstadoConexion.text = "Video desconectado"
-                    mostrarMensajeVideo(
-                        "No se pudo conectar a LiveKit: " +
-                                (error.message ?: "error desconocido")
-                    )
+                    withContext(Dispatchers.Main) {
+                        tvEstadoConexion.text = "Video desconectado"
+                        mostrarMensajeVideo(
+                            "No se pudo recibir el video: ${error.message ?: "error desconocido"}"
+                        )
+                    }
+                }
+            } finally {
+                if (generacion == generacionVideo) {
+                    try {
+                        conexionVideo?.disconnect()
+                    } catch (_: Exception) {
+                    }
+                    conexionVideo = null
                 }
             }
         }
+    }
+
+    // Evita continuar leyendo cuando la tarea fue cancelada o el fragmento dejó de estar activo.
+    private fun isActiveForVideo(): Boolean {
+        return isAdded && view != null
     }
 
     private fun actualizarEstadoGeneral() {
