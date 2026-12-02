@@ -119,7 +119,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Cita programada"
+                            android:text="Recordatorio programado"
                             android:textColor="#1F2937"
                             android:textSize="20sp"
                             android:textStyle="bold" />

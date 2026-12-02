@@ -113,6 +113,7 @@
                             android:id="@+id/rbLeve"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            app:buttonTint="@color/selector_checkbox_cuidador"
                             android:layout_weight="1"
                             android:text="Leve"
                             android:textColor="#16A34A"
@@ -123,6 +124,7 @@
                             android:id="@+id/rbModerado"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            app:buttonTint="@color/selector_checkbox_cuidador"
                             android:layout_weight="1"
                             android:text="Moderado"
                             android:textColor="#D97706"
@@ -133,6 +135,7 @@
                             android:id="@+id/rbGrave"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            app:buttonTint="@color/selector_checkbox_cuidador"
                             android:layout_weight="1"
                             android:text="Grave"
                             android:textColor="#DC2626"
@@ -250,8 +253,8 @@
                         android:text="Seleccionar fotografía"
                         android:textAllCaps="false"
                         android:textStyle="bold"
-                        android:textColor="#FFFFFF"
-                        app:backgroundTint="#3B5BDB"
+                        android:textColor="@color/white"
+                        app:backgroundTint="@color/color_primary"
                         android:layout_marginTop="12dp"
                         app:cornerRadius="12dp"
                         app:iconTint="#FFFFFF"/>
@@ -274,8 +277,8 @@
                         android:textAllCaps="false"
                         android:textStyle="bold"
                         android:textSize="15sp"
-                        android:textColor="#FFFFFF"
-                        app:backgroundTint="#2459C4"
+                        android:textColor="@color/white"
+                        app:backgroundTint="@color/color_primary"
                         app:cornerRadius="14dp"/>
 
                     <!-- CANCELAR -->

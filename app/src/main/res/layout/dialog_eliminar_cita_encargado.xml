@@ -27,7 +27,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:text="Eliminar cita"
+        android:text="Eliminar Recordatorio"
         android:textColor="#1D2939"
         android:textSize="20sp"
         android:textStyle="bold"

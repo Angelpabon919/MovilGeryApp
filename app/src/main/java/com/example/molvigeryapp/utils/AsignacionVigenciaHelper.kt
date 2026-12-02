@@ -669,6 +669,18 @@ object AsignacionVigenciaHelper {
         val horaInicio = turno.hora_inicio.trim()
         val horaFin = turno.hora_fin?.trim().orEmpty()
 
+        logDebug(
+            """
+        ===== DIAGNÓSTICO DE HORARIO =====
+        Hora inicio recibida: ${turno.hora_inicio}
+        Hora fin recibida: ${turno.hora_fin}
+        Fecha inicio: $fechaInicio
+        Fecha fin: $fechaFin
+        Zona horaria: $ZONA_COLOMBIA_ID
+        ==================================
+        """.trimIndent()
+        )
+
         if (horaInicio.isBlank() || horaFin.isBlank()) return null
 
         val segundosInicio = parsearHoraEnSegundos(horaInicio) ?: return null
@@ -679,6 +691,7 @@ object AsignacionVigenciaHelper {
         val finDate = construirFechaColombia(fechaFin, horaFin, sumarDia) ?: return null
 
         return Pair(inicioDate, finDate)
+
     }
 
     private fun parsearHoraEnSegundos(hora: String): Int? {

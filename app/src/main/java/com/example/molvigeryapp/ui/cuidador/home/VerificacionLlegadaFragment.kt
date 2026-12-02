@@ -79,8 +79,9 @@ class VerificacionLlegadaFragment : Fragment() {
     // =========================================================
 
 
-    private val latitudDestino = 2.481983
-    private val longitudDestino = -76.562152
+    private val latitudDestino = 2.482748
+    private val longitudDestino = -76.561768
+
 
 
     private val radioPermitido = 100.0

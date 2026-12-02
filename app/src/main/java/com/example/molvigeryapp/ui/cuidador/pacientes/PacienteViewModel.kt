@@ -471,7 +471,20 @@ class PacienteViewModel(
                     return@launch
                 }
 
+                Log.d(
+                    "DIAGNOSTICO_ASIGNACION",
+                    """
+                ===== FECHAS ENVIADAS AL BACKEND =====
+                Inicio ISO: ${rangoTurno.fechaInicioIso}
+                Fin ISO: ${rangoTurno.fechaFinIso}
+                Inicio Date: ${rangoTurno.inicioDate}
+                Fin Date: ${rangoTurno.finDate}
+                =====================================
+                """.trimIndent()
+                            )
+
                 val resultado =
+
                     repository.sincronizarSeleccionDelCuidadorDetallado(
                         idUsuario = idUsuarioLogueado,
                         idsSeleccionados = idsSeleccionados,
